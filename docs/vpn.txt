@@ -57,4 +57,69 @@ Per verificare che il server squid stia funzionando correttamente:
 curl -x http://utente:password@<ip-server-squid>:3128 -I http://www.google.com
 Verificare che ritorni un 200 OK
 
+------------------------------------------------------------------------
 
+Traffico ffmpeg -> squid -> server di destinazione
+ffmpeg manda:
+CONNECT <server destination>:443 HTTP/1.1
+Host: <server squid>:3128
+Connection: close
+
+
+HTTP/1.1 200 Connection established
+
+<binario>
+
+Dove il binario contiene la richiesta HTTP GET della playlist M3U8 (tunnel HTTPS) con i suoi headers
+e quindi non è leggibile direttamente da Wireshark.
+
+
+Con un URL https:// e un proxy HTTP, ffmpeg apre prima un tunnel con CONNECT (quello lo vedi in chiaro),
+poi dentro il tunnel fa l’handshake TLS direttamente con il server di destinazione.
+Il “binario” che vedi è proprio il TLS: la richiesta GET con tutti i suoi header è lì dentro, cifrata.
+Squid non la vede: si limita a inoltrare byte, quindi né Wireshark né i log di Squid possono mostrarla, a meno di non decifrarla.
+
+Il modo più semplice: il log di debug di ffmpeg
+ffmpeg stampa da solo la richiesta completa prima di cifrarla. In libavformat/http.c (v9.0.2), subito dopo aver costruito
+gli header, c’è:
+av_log(h, AV_LOG_DEBUG, "request: %s\n", request.str);
+
+Ti basta quindi lanciare il comando con -loglevel debug, ad esempio così:
+ffmpeg -loglevel debug -http_proxy http://squid:3128 -i https://dest/... ... 2>&1 | grep -A20 "request:"
+
+Vedrai sia il CONNECT sia la GET interna, con gli header esattamente come vengono inviati. In alternativa,
+se ti serve vedere anche la risposta a livello di rete, puoi mettere in mezzo un proxy che fa da man-in-the-middle
+(mitmproxy, oppure Squid con ssl_bump) e far fidare ffmpeg della sua CA. Per un semplice controllo, però,
+il log di debug è molto più comodo.
+
+Cosa invia ffmpeg 9.0.2 secondo il codice
+Ho controllato il sorgente del tag n9.0.2. Per una normale lettura (GET) senza opzioni particolari, la richiesta
+dentro il tunnel è questa, nell’ordine:
+GET /percorso HTTP/1.1
+User-Agent: Lavf/63.1.102
+Accept: */*
+Range: bytes=0-
+Connection: close
+Host: <server destinazione>
+Icy-MetaData: 1
+
+Alcuni dettagli su come si comportano questi header:
+User-Agent: è Lavf/ seguito dalla versione di libavformat, che in 9.0.2 è 63.1.102. Si cambia con -user_agent.
+Range: viene inviato perché seekable vale -1 di default. ffmpeg lo fa apposta, anche in fase di probing, per capire se il server supporta il seek. Non compare se usi -seekable 0 o fai una POST. Con -request_size diventa bytes=0-N.
+Connection: è close, perché multiple_requests vale 0 di default. Con -multiple_requests 1 diventa keep-alive.
+Icy-MetaData: 1: viene inviato perché icy vale 1 di default. Si toglie con -icy 0.
+Header condizionali, presenti solo se servono:
+Referer, se imposti -referer.
+Cookie, se imposti -cookies.
+Content-Type, Content-Length e Transfer-Encoding: chunked in caso di POST o scrittura.
+Expect: 100-continue in alcuni casi di POST con autenticazione.
+Authorization, se l’URL contiene user:pass@.
+Header personalizzati: quelli passati con -headers vengono accodati alla fine. Se uno di essi ha lo stesso nome di un header
+di default (ad esempio User-Agent o Range), quello di default non viene inviato.
+Autenticazione verso il proxy: le credenziali del proxy (Proxy-Authorization) finiscono solo nel CONNECT in chiaro,
+non nella richiesta interna verso la destinazione.
+
+Il CONNECT che vedi in Wireshark corrisponde esattamente al codice di http_proxy_open: contiene solo Host
+e Connection: close, più Proxy-Authorization se hai messo le credenziali nell’URL del proxy.
+
+------------------------------------------------------------------------

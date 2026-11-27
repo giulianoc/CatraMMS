@@ -3,9 +3,12 @@
 # Compila CatraMMS all'interno di un container docker Ubuntu.
 #
 # usage: build.sh <ubuntu version: 24.04 | 26.04> [<branch>]
-#	- senza <branch> viene compilato il codice del progetto locale
+#	- senza <branch> viene compilato il codice del progetto locale e installato in
+#		<project root>/../target/ubuntu-<version>/local/install (è quanto installa deploy.sh MMS)
 #	- con <branch> il codice viene clonato (con i submodules) dal repository origin
 #
+# La directory di build non viene cancellata: la compilazione è incrementale e vengono ricompilati solo i files
+# modificati (es. se cambia solo un file di documentazione non viene ricompilato nulla)
 # I files temporanei (sorgenti clonati e directory di build) vengono creati in <project root>/../target
 # L'output della build dell'immagine docker viene salvato in <project root>/../target/docker-build-ubuntu-<version>.log
 
@@ -45,9 +48,9 @@ buildLog="$targetDir/docker-build-ubuntu-$ubuntuVersion.log"
 echo "$(date): building docker image $imageName (log: $buildLog)"
 # pipefail: altrimenti un errore di docker build verrebbe nascosto dal tee
 set -o pipefail
-# l'immagine contiene anche CatraMMS compilato e installato in /deploy/CatraMMS (deps/CatraMMS.sh) dal branch
-# indicato (master se non indicato)
-docker build --progress=plain --platform "$platform" --build-arg CATRAMMS_BRANCH="${branch:-master}" -t "$imageName" -f "$dockerFile" "$scriptDir" 2>&1 | tee "$buildLog"
+# l'immagine contiene solo le librerie di terze parti (in $DEPLOY_DIR): se non sono cambiati i files in deps/
+# docker riusa la cache e la build dell'immagine dura pochi secondi
+docker build --progress=plain --platform "$platform" -t "$imageName" -f "$dockerFile" "$scriptDir" 2>&1 | tee "$buildLog"
 
 if [ -z "$branch" ]
 then
@@ -70,6 +73,11 @@ fi
 
 buildDir="$workDir/build"
 mkdir -p "$buildDir"
+# l'installazione viene rifatta da zero: non devono restare files rimossi dal progetto.
+# cmake --install mantiene la data di modifica dei files, per cui l'rsync di deploy.sh copia solo quelli cambiati
+installDir="$workDir/install"
+rm -rf "$installDir"
+mkdir -p "$installDir"
 
 echo "$(date): compiling $sourceDir in $buildDir (ubuntu $ubuntuVersion)"
 # l'utente dell'host evita che i files generati nella directory di build siano di root
@@ -79,9 +87,11 @@ docker run --rm \
 	-e HOME=/tmp \
 	-v "$sourceDir:/src:ro" \
 	-v "$buildDir:/build" \
+	-v "$installDir:/install" \
 	"$imageName" \
 	bash -c 'export LD_LIBRARY_PATH=$(ls -d "$DEPLOY_DIR"/*/lib | paste -sd:) \
 		&& export LIBRARY_PATH=$LD_LIBRARY_PATH \
-		&& cmake -S /src -B /build && cmake --build /build -j "$(nproc)"'
+		&& cmake -S /src -B /build && cmake --build /build -j "$(nproc)" \
+		&& cmake --install /build --prefix /install > /dev/null'
 
-echo "$(date): build completed, output in $buildDir"
+echo "$(date): build completed, output in $buildDir, installation in $installDir"

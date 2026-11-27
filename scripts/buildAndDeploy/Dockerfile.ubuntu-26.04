@@ -104,11 +104,6 @@ RUN /tmp/deps/spdlog.sh
 COPY deps/nlohmann.sh /tmp/deps/
 RUN /tmp/deps/nlohmann.sh
 
-# CatraMMS viene clonato da github: l'ADD scarica il commit corrente del branch e invalida la cache di questo
-# layer solo se il branch è cambiato (altrimenti docker riuserebbe sempre il layer con il codice vecchio)
-ARG CATRAMMS_BRANCH=master
-ADD https://api.github.com/repos/giulianoc/CatraMMS/git/refs/heads/${CATRAMMS_BRANCH} /tmp/deps/CatraMMS-ref.json
-COPY deps/CatraMMS.sh /tmp/deps/
-RUN /tmp/deps/CatraMMS.sh "$CATRAMMS_BRANCH"
+# CatraMMS non fa parte dell'immagine: viene compilato da build.sh (codice locale, compilazione incrementale)
 
 WORKDIR /build

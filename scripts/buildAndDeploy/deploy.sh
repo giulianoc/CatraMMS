@@ -1,6 +1,8 @@
 #!/bin/bash
 
-# Installa su un server un pacchetto compilato da build.sh (preso dall'immagine catramms-build:ubuntu-<version>).
+# Installa su un server un pacchetto compilato da build.sh:
+#	- MMS: il codice locale compilato da build.sh <ubuntu version> (<project root>/../target/ubuntu-<version>/local/install)
+#	- gli altri pacchetti: presi dall'immagine catramms-build:ubuntu-<version>
 #
 # usage: deploy.sh <package: ffmpeg | ImageMagick | libpqxx | MMS | aws-sdk-cpp | opencv> <server> [<ubuntu version> (default: 24.04)]
 #	- <server> è la destinazione ssh (host, user@host oppure alias di ~/.ssh/config)
@@ -12,8 +14,8 @@
 # il fermo dei servizi dura solo il tempo dello spostamento del link.
 # I pacchetti senza versione (aws-sdk-cpp, opencv) vengono copiati in /opt/mms/<package>.new e, a servizi fermi,
 # sostituiscono /opt/mms/<package>; la directory precedente viene mantenuta in /opt/mms/<package>.old
-# Per MMS viene chiesto se fare prima una nuova release: commit (git commit -a), incremento della versione in
-# version.txt, tag, push e ricostruzione dell'immagine con il nuovo commit.
+# Per MMS viene chiesto se fare prima una nuova release: incremento della versione in version.txt,
+# commit (git commit -a), tag, push e build.sh (incrementale: vengono ricompilati solo i files modificati).
 # Sull'host il pacchetto viene estratto in <project root>/../target/deploy/ubuntu-<version>/<package>-<version>
 
 set -e
@@ -32,7 +34,7 @@ ubuntuVersion=$3
 # directory del pacchetto all'interno dell'immagine
 case "$package" in
 	MMS)
-		imageDir=/deploy/CatraMMS
+		# non è nell'immagine: viene preso dall'installazione di build.sh (mmsInstallDir)
 		;;
 	ffmpeg)
 		imageDir=/deploy/ffmpeg
@@ -69,102 +71,38 @@ remoteDir=/opt/mms
 # versioni precedenti del pacchetto che vengono mantenute sul server (oltre a quella installata)
 previousVersionsToKeep=3
 
-if ! docker image inspect "$imageName" > /dev/null 2>&1
-then
-	echo "$(date): docker image $imageName not found, run first build.sh $ubuntuVersion"
-
-	exit 1
-fi
-
 mkdir -p "$projectDir/../target/deploy/ubuntu-$ubuntuVersion"
 localDir=$(cd "$projectDir/../target/deploy/ubuntu-$ubuntuVersion" && pwd)
+# installazione del codice locale fatta da build.sh <ubuntu version> (senza branch)
+mmsInstallDir="$projectDir/../target/ubuntu-$ubuntuVersion/local/install"
 
-# solo per MMS: eventuale nuova release (commit, nuova versione in version.txt, tag e push).
-# L'immagine compila CatraMMS clonandolo da github (deps/CatraMMS.sh): dopo il push l'immagine viene ricostruita
-# (viene ricompilato solo il layer di CatraMMS) altrimenti verrebbe installato il codice precedente al commit
-releaseVersion=
-if [ "$package" == "MMS" ]
-then
-	read -r -p "$(date): do you want to commit, tag and push a new release? (y/N) " answer
-	if [ "$answer" == "y" -o "$answer" == "Y" ]
-	then
-		branch=$(git -C "$projectDir" branch --show-current)
-		if [ -z "$branch" ]
-		then
-			echo "$(date): the project is not on a branch (detached HEAD)"
-
-			exit 1
-		fi
-
-		# la build clona anche i submodules da github: le loro modifiche devono essere già committate e pushate
-		notReadySubmodules=$(git -C "$projectDir" submodule foreach --quiet --recursive \
-			'if [ -n "$(git status --porcelain --untracked-files=no)" ]; then echo "$displaypath: uncommitted changes";
-			elif [ -z "$(git branch -r --contains HEAD)" ]; then echo "$displaypath: commit not pushed"; fi')
-		if [ -n "$notReadySubmodules" ]
-		then
-			echo "$(date): submodules to be committed/pushed before the release:"
-			echo "$notReadySubmodules"
-
-			exit 1
-		fi
-
-		git -C "$projectDir" fetch --tags origin
-		if [ "$(git -C "$projectDir" rev-list --count "HEAD..origin/$branch")" -gt 0 ]
-		then
-			echo "$(date): the branch $branch is behind origin/$branch, run first git pull"
-
-			exit 1
-		fi
-
-		# nuova versione: viene incrementato il terzo numero (es. 1.0.7180 -> 1.0.7181)
-		IFS=. read -r major minor patch < "$projectDir/version.txt"
-		releaseVersion="$major.$minor.$((patch + 1))"
-		if git -C "$projectDir" rev-parse -q --verify "refs/tags/$releaseVersion" > /dev/null
-		then
-			echo "$(date): tag $releaseVersion already exists"
-
-			exit 1
-		fi
-
-		read -r -p "$(date): commit message: " commitMessage
-		if [ -z "$commitMessage" ]
-		then
-			echo "$(date): commit message is empty"
-
-			exit 1
-		fi
-
-		# git commit -a: vengono committati tutti i files tracciati modificati (non i nuovi files)
-		echo "$(date): files to be committed in the release $releaseVersion (branch $branch):"
-		git -C "$projectDir" status --short --untracked-files=no
-		read -r -p "$(date): continue? (y/N) " answer
-		if [ "$answer" != "y" -a "$answer" != "Y" ]
-		then
-			exit 1
-		fi
-
-		echo "$releaseVersion" > "$projectDir/version.txt"
-		git -C "$projectDir" commit -a -m "$commitMessage"
-		git -C "$projectDir" tag -a "$releaseVersion" -m "$commitMessage"
-		git -C "$projectDir" push origin "$branch"
-		git -C "$projectDir" push origin "$releaseVersion"
-
-		# come in build.sh
-		buildLog="$projectDir/../target/docker-build-ubuntu-$ubuntuVersion.log"
-		echo "$(date): building docker image $imageName with the branch $branch (log: $buildLog)"
-		set -o pipefail
-		docker build --progress=plain --platform "$platform" --build-arg CATRAMMS_BRANCH="$branch" -t "$imageName" \
-			-f "$scriptDir/Dockerfile.ubuntu-$ubuntuVersion" "$scriptDir" 2>&1 | tee "$buildLog"
-	fi
-fi
-
-# il pacchetto viene copiato dall'immagine tramite un container creato e non avviato
 extractDir="$localDir/$package"
 rm -rf "$extractDir"
-containerId=$(docker create --platform "$platform" "$imageName")
-trap 'docker rm "$containerId" > /dev/null' EXIT
-echo "$(date): extracting $imageDir from $imageName"
-docker cp "$containerId:$imageDir" "$extractDir"
+if [ "$package" == "MMS" ]
+then
+	if [ ! -f "$mmsInstallDir/version.txt" ]
+	then
+		echo "$(date): $mmsInstallDir not found, run first build.sh $ubuntuVersion"
+
+		exit 1
+	fi
+
+	echo "$(date): copying $mmsInstallDir to $extractDir"
+	cp -a "$mmsInstallDir" "$extractDir"
+else
+	if ! docker image inspect "$imageName" > /dev/null 2>&1
+	then
+		echo "$(date): docker image $imageName not found, run first build.sh $ubuntuVersion"
+
+		exit 1
+	fi
+
+	# il pacchetto viene copiato dall'immagine tramite un container creato e non avviato
+	containerId=$(docker create --platform "$platform" "$imageName")
+	trap 'docker rm "$containerId" > /dev/null' EXIT
+	echo "$(date): extracting $imageDir from $imageName to $extractDir"
+	docker cp "$containerId:$imageDir" "$extractDir"
+fi
 
 # nginx già installato: /opt/mms/nginx sul server contiene anche la configurazione (link a MMS/conf/nginx.conf,
 # sites-enabled, snippets, certificati), il link logs e le directory temporanee (vedi installServer.sh),
@@ -226,14 +164,6 @@ then
 		exit 1
 	fi
 
-	# l'immagine potrebbe non contenere il commit della release (es. ref non ancora aggiornato dall'API di github)
-	if [ -n "$releaseVersion" -a "$version" != "$releaseVersion" ]
-	then
-		echo "$(date): the image contains $package $version instead of the release $releaseVersion, run again build.sh $ubuntuVersion"
-
-		exit 1
-	fi
-
 	packageDir="$package-$version"
 	rm -rf "$localDir/$packageDir"
 	mv "$extractDir" "$localDir/$packageDir"
@@ -248,7 +178,7 @@ else
 fi
 #echo "$(date): local installation in $localPackageDir"
 
-echo "$(date): copying $packageDir to $server:$remoteDir/$remotePackageDir"
+echo "$(date): copying $packageDir ($localPackageDir) to $server:$remoteDir/$remotePackageDir"
 rsync -a --delete "$localPackageDir/" "$server:$remoteDir/$remotePackageDir/"
 
 echo "$(date): installing $packageDir on $server"
@@ -286,7 +216,7 @@ then
 	echo ""
 	echo "------------------------------------------------------------------------------------------------------------------------------------------"
 	echo "mmsStopALL.sh"
-	#stopAll
+	stopAll
 
 	echo ""
 	echo "------------------------------------------------------------------------------------------------------------------------------------------"
@@ -301,7 +231,7 @@ then
 	echo ""
 	echo "------------------------------------------------------------------------------------------------------------------------------------------"
 	echo "mmsStartALL.sh"
-	#startAll
+	startAll
 
 	exit 0
 fi
@@ -317,7 +247,7 @@ fi
 echo ""
 echo "------------------------------------------------------------------------------------------------------------------------------------------"
 echo "mmsStopALL.sh"
-#stopAll
+stopAll
 
 echo ""
 echo "------------------------------------------------------------------------------------------------------------------------------------------"
@@ -327,7 +257,7 @@ ln -sfn "$packageDir" "$remoteDir/$package"
 echo ""
 echo "------------------------------------------------------------------------------------------------------------------------------------------"
 echo "mmsStartALL.sh"
-#startAll
+startAll
 
 # vengono mantenute le ultime $previousVersionsToKeep versioni precedenti (ordinate per numero di versione).
 # -type d esclude i link (es. /opt/mms/MMS) e i vecchi pacchetti MMS-<version>.tar.gz

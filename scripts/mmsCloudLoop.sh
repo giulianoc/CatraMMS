@@ -31,7 +31,7 @@ do
 	before=$(date +%s)
 	echo "" >> $debugFilename
 
-	source /opt/catrasoftware/catramms-private/servers.sh
+	source ~/mms/mmsCloudLoop/catramms-private/servers.sh
 
 
 	#PROD
@@ -45,7 +45,7 @@ do
 			#serverKey=${prodServers[$((index*4+2))]}
 			serverPort=${prodServers[$((index*6+3))]}
 
-			echo "server_reachable serverName" >> $debugFilename
+			echo "server_reachable $serverName" >> $debugFilename
 			server_reachable $serverAddress $serverPort $serverName
 
 			index=$((index+1))
@@ -68,7 +68,7 @@ do
 			#serverKey=${testServers[$((index*4+2))]}
 			serverPort=${testServers[$((index*6+3))]}
 
-			echo "server_reachable serverName" >> $debugFilename
+			echo "server_reachable $serverName" >> $debugFilename
 			server_reachable $serverAddress $serverPort $serverName
 
 			index=$((index+1))
