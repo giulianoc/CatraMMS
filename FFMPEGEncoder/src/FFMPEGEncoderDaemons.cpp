@@ -110,18 +110,7 @@ void FFMPEGEncoderDaemons::startMonitorThread()
 				const shared_ptr<LiveProxyAndGrid>& sourceLiveProxy = sourceLiveProxiesCapability[liveProxyIndex];
 
 				// this is just for logging
-				string configurationLabel;
-				if (!copiedLiveProxy->_inputsRoot.empty())
-				{
-					json inputRoot = copiedLiveProxy->_inputsRoot[0];
-					string field = "streamInput";
-					if (JSONUtils::isPresent(inputRoot, field))
-					{
-						json streamInputRoot = inputRoot[field];
-						field = "configurationLabel";
-						configurationLabel = JSONUtils::as<string>(streamInputRoot, field, "");
-					}
-				}
+				auto configurationLabel = JsonPath(&(copiedLiveProxy->_inputsRoot))[0]["streamInput"]["configurationLabel"].as<string>();
 
 				LOG_INFO(
 					"liveProxyMonitor start"

@@ -61,7 +61,7 @@ class FFMPEGEncoderBase
 		FFMpegWrapper::KillType _killTypeReceived = FFMpegWrapper::KillType::None;
 	};
 
-	struct LiveProxyAndGrid final : public Encoding
+	struct LiveProxyAndGrid final : Encoding
 	{
 		bool _killedBecauseOfNotWorking{}; // by monitorThread
 
