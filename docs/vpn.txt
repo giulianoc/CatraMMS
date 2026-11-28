@@ -18,26 +18,31 @@ chmod 640 /etc/squid/passwd
 
 
 vi /etc/squid/conf.d/my.conf
-# Definizione del programma di autenticazione
+# IP autorizzati senza autenticazione
+acl ffmpeg_server src 138.226.249.254/32
+acl ffmpeg_server src 82.158.202.104/32
+
+# Consenti l'accesso agli encoder senza autenticazione
+http_access allow ffmpeg_server
+
+# Autenticazione Basic per tutti gli altri client
 auth_param basic program /usr/lib/squid/basic_ncsa_auth /etc/squid/passwd
 auth_param basic children 10
 auth_param basic realm Proxy Squid - Autenticazione richiesta
 auth_param basic credentialsttl 2 hours
 auth_param basic casesensitive on
-# ACL per utenti autenticati
+
 acl authenticated_users proxy_auth REQUIRED
-# Consenti l'accesso solo agli utenti autenticati
 http_access allow authenticated_users
 
-acl ffmpeg_server src 1.2.3.4/32
-acl ffmpeg_server src 5.6.7.8/32
-http_access allow ffmpeg_server
+# Nega tutto il resto
 http_access deny all
 
 
 
-ufw allow from 1.2.3.4 to any port 3128 proto tcp
-ufw allow from 5.6.7.8 to any port 3128 proto tcp
+
+ufw allow from 138.226.249.254 to any port 3128 proto tcp
+ufw allow from 82.158.202.104 to any port 3128 proto tcp
 
 #verifica la conf
 squid -k parse

@@ -891,12 +891,16 @@ void FFMPEGEncoderDaemons::startMonitorThread()
 				 */
 				if (liveProxyWorking)
 				{
+					size_t timestampDiscontinuityCountInTimeWindow = copiedLiveProxy->_callbackData->
+						getTimestampDiscontinuityCountInTimeWindow();
 					LOG_INFO(
 						"liveProxyMonitor too timestamp discontinuities in time window check"
 						", ingestionJobKey: {}"
 						", encodingJobKey: {}"
-						", configurationLabel: {}",
-						copiedLiveProxy->_ingestionJobKey, copiedLiveProxy->_encodingJobKey, configurationLabel
+						", configurationLabel: {}"
+						", timestampDiscontinuityCountInTimeWindow: {}",
+						copiedLiveProxy->_ingestionJobKey, copiedLiveProxy->_encodingJobKey, configurationLabel,
+						timestampDiscontinuityCountInTimeWindow
 					);
 
 					try
@@ -906,8 +910,7 @@ void FFMPEGEncoderDaemons::startMonitorThread()
 							["monitoring"]["timestampDiscontinuity"]["maxTimestampDiscontinuitiesInTimeWindow"]
 							.as<int16_t>(1000);
 
-						if (copiedLiveProxy->_callbackData->getTimestampDiscontinuityCountInTimeWindow() >
-							maxRealTimeInfoTimestampDiscontinuitiesInTimeWindow)
+						if (timestampDiscontinuityCountInTimeWindow > maxRealTimeInfoTimestampDiscontinuitiesInTimeWindow)
 						{
 							LOG_ERROR(
 								"liveProxyMonitor. ProcessUtility::kill/quit/term Process. liveProxyMonitor (rtmp). "
@@ -918,7 +921,7 @@ void FFMPEGEncoderDaemons::startMonitorThread()
 								", timestampDiscontinuityCountInTimeWindow: {}"
 								", maxRealTimeInfoTimestampDiscontinuitiesInTimeWindow: {}",
 								copiedLiveProxy->_ingestionJobKey, copiedLiveProxy->_encodingJobKey, copiedLiveProxy->_childProcessId.toString(),
-								copiedLiveProxy->_callbackData->getTimestampDiscontinuityCountInTimeWindow(), maxRealTimeInfoTimestampDiscontinuitiesInTimeWindow
+								timestampDiscontinuityCountInTimeWindow, maxRealTimeInfoTimestampDiscontinuitiesInTimeWindow
 							);
 
 							liveProxyWorking = false;
