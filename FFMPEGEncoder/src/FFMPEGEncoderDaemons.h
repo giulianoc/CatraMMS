@@ -29,7 +29,7 @@ class FFMPEGEncoderDaemons : public FFMPEGEncoderBase
 	);
 	~FFMPEGEncoderDaemons();
 
-	void startMonitorThread();
+	void startMonitorThread() const;
 
 	void stopMonitorThread();
 

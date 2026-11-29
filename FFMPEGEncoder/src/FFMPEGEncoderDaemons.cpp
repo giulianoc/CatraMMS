@@ -45,7 +45,7 @@ FFMPEGEncoderDaemons::FFMPEGEncoderDaemons(
 
 FFMPEGEncoderDaemons::~FFMPEGEncoderDaemons() = default;
 
-void FFMPEGEncoderDaemons::startMonitorThread()
+void FFMPEGEncoderDaemons::startMonitorThread() const
 {
 	ThreadLogger threadLogger(spdlog::get("monitor-log"));
 
@@ -942,6 +942,72 @@ void FFMPEGEncoderDaemons::startMonitorThread()
 					);
 
 					continue;
+				}
+
+				/* 2026-11-29: Read rate lag: [aist#0:1/aac @ 0x5bf18afbc5c0] Resumed reading at pts 3231.187 with rate 1.050 after a lag of 93.723s
+				Il messaggio è generato da -readrate/-readrate_catchup quando ffmpeg rimane indietro rispetto al tempo reale.
+				Un lag piccolo (es. 0.3s) è normale e transitorio.
+				Abbiamo visto lo scenario in cui il pts rimane fermo e il lag cresce esattamente quanto il tempo reale
+				(+0.32s ogni 0.32s, fino a oltre 90s): lo stream non riceve più pacchetti e il catchup non può recuperare
+				(anche se i dati ripartissero, recuperare 90s a 1.05x richiederebbe circa 30 minuti).
+				Il criterio è il valore del lag (non il numero di messaggi: quando ffmpeg è in ritardo il messaggio arriva
+				a ritmo costante, ~3 al secondo, sia con lag 0.5s sia con lag 90s).
+				Restart se il lag dell'ultimo messaggio (ricevuto negli ultimi 10s) supera maxLagInSeconds (default 30)
+				 */
+				if (liveProxyWorking
+					&& JsonPath(&(copiedLiveProxy->_ingestedParametersRoot))["monitoring"]["readRateLag"]
+						["enabled"].as<bool>(true)
+					&& liveProxyLiveTimeInSeconds > 1 * 60)
+				{
+					try
+					{
+						auto maxLagInSeconds = JsonPath(&(copiedLiveProxy->_ingestedParametersRoot))
+							["monitoring"]["readRateLag"]["maxLagInSeconds"].as<int32_t>(30);
+
+						optional<double> readRateLagSeconds = copiedLiveProxy->_callbackData->getReadRateLagSeconds();
+
+						LOG_INFO(
+							"liveProxyMonitor read rate lag check"
+							", ingestionJobKey: {}"
+							", encodingJobKey: {}"
+							", configurationLabel: {}"
+							", readRateLagSeconds: {}"
+							", maxLagInSeconds: {}",
+							copiedLiveProxy->_ingestionJobKey, copiedLiveProxy->_encodingJobKey, configurationLabel,
+							readRateLagSeconds ? std::format("{:.3f}", *readRateLagSeconds) : "null", maxLagInSeconds
+						);
+
+						if (readRateLagSeconds && *readRateLagSeconds > maxLagInSeconds)
+						{
+							LOG_ERROR(
+								"liveProxyMonitor. ProcessUtility::kill/quit/term Process. "
+								"Read rate lag too high. LiveProxy (ffmpeg) is killed in order to be started again"
+								", ingestionJobKey: {}"
+								", encodingJobKey: {}"
+								", configurationLabel: {}"
+								", copiedLiveProxy->_childProcessId: {}"
+								", readRateLagSeconds: {}"
+								", readRateLagPts: {}"
+								", maxLagInSeconds: {}",
+								copiedLiveProxy->_ingestionJobKey, copiedLiveProxy->_encodingJobKey, configurationLabel,
+								copiedLiveProxy->_childProcessId.toString(), *readRateLagSeconds,
+								copiedLiveProxy->_callbackData->getReadRateLagPts(), maxLagInSeconds
+							);
+
+							liveProxyWorking = false;
+							localErrorMessage = " restarted because of 'read rate lag too high'";
+						}
+					}
+					catch (exception &e)
+					{
+						LOG_ERROR(
+							"liveProxyMonitor read rate lag check failed"
+							", copiedLiveProxy->_ingestionJobKey: {}"
+							", copiedLiveProxy->_encodingJobKey: {}"
+							", e.what(): {}",
+							copiedLiveProxy->_ingestionJobKey, copiedLiveProxy->_encodingJobKey, e.what()
+						);
+					}
 				}
 
 				// 2026-06-20: speed < soglia && fps < soglia sostenuti per più di questa durata → restart
@@ -2295,6 +2361,63 @@ void FFMPEGEncoderDaemons::startMonitorThread()
 							", _callbackData: {}",
 							copiedLiveRecording->_ingestionJobKey, copiedLiveRecording->_encodingJobKey, copiedLiveRecording->_channelLabel,
 							JSONUtils::toString(copiedLiveRecording->_callbackData->toJson())
+						);
+					}
+				}
+
+				// 2026-11-29: Read rate lag ('Resumed reading at pts ... after a lag of Ys'): vedi commento scritto per il Live proxy
+				if (liveRecorderWorking
+					&& JsonPath(&(copiedLiveRecording->_ingestedParametersRoot))["monitoring"]["readRateLag"]
+						["enabled"].as<bool>(true)
+					&& liveRecordingLiveTimeInSeconds > 1 * 60)
+				{
+					try
+					{
+						auto maxLagInSeconds = JsonPath(&(copiedLiveRecording->_ingestedParametersRoot))
+							["monitoring"]["readRateLag"]["maxLagInSeconds"].as<int32_t>(30);
+
+						optional<double> readRateLagSeconds = copiedLiveRecording->_callbackData->getReadRateLagSeconds();
+
+						LOG_INFO(
+							"liveRecordingMonitor read rate lag check"
+							", ingestionJobKey: {}"
+							", encodingJobKey: {}"
+							", channelLabel: {}"
+							", readRateLagSeconds: {}"
+							", maxLagInSeconds: {}",
+							copiedLiveRecording->_ingestionJobKey, copiedLiveRecording->_encodingJobKey, copiedLiveRecording->_channelLabel,
+							readRateLagSeconds ? std::format("{:.3f}", *readRateLagSeconds) : "null", maxLagInSeconds
+						);
+
+						if (readRateLagSeconds && *readRateLagSeconds > maxLagInSeconds)
+						{
+							LOG_ERROR(
+								"liveRecordingMonitor. ProcessUtility::kill/quit/term Process. "
+								"Read rate lag too high. LiveRecorder (ffmpeg) is killed in order to be started again"
+								", ingestionJobKey: {}"
+								", encodingJobKey: {}"
+								", channelLabel: {}"
+								", _childProcessId: {}"
+								", readRateLagSeconds: {}"
+								", readRateLagPts: {}"
+								", maxLagInSeconds: {}",
+								copiedLiveRecording->_ingestionJobKey, copiedLiveRecording->_encodingJobKey,
+								copiedLiveRecording->_channelLabel, copiedLiveRecording->_childProcessId.toString(),
+								*readRateLagSeconds, copiedLiveRecording->_callbackData->getReadRateLagPts(), maxLagInSeconds
+							);
+
+							liveRecorderWorking = false;
+							localErrorMessage = " restarted because of 'read rate lag too high'";
+						}
+					}
+					catch (exception &e)
+					{
+						LOG_ERROR(
+							"liveRecordingMonitor read rate lag check failed"
+							", copiedLiveRecording->_ingestionJobKey: {}"
+							", copiedLiveRecording->_encodingJobKey: {}"
+							", e.what(): {}",
+							copiedLiveRecording->_ingestionJobKey, copiedLiveRecording->_encodingJobKey, e.what()
 						);
 					}
 				}

@@ -121,6 +121,18 @@
  				// - segmenti .ts non vengono più creati
  				// Default is 1000
                "maxTimestampDiscontinuitiesInTimeWindow": 1000
+            },
+            "readRateLag": {
+                // The encoder logs 'Resumed reading at pts X with rate R after a lag of Ys' when it is behind real time
+                //	(-readrate/-readrate_catchup). A small lag (i.e. 0.3s) is normal and transient.
+                //	A lag that keeps growing (i.e. the pts does not move and the lag grows as the real time) means the input
+                //	is not receiving packets anymore: the proxy is restarted if the lag of the last message (received
+                //	within the last 10 seconds) is greater than maxLagInSeconds.
+                //	The check starts 60 seconds after the proxy started.
+                // Default is true
+                "enabled": true,
+                // Default is 30
+                "maxLagInSeconds": 30
             }
         }
 
