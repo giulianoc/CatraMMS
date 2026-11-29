@@ -51,6 +51,24 @@ then
 	serversToBeSynchedByRsyncOnSsh=$4
 fi
 
+#Verifica del monitoring (FFMpegWrapper::addToIncrontab, vedi Incrontab.cpp):
+#dopo 'incrontab incrontab.txt' l'encoder crea .incrontab_tmp_<encodingJobKey> e lo rinomina in .incrontab_probe_<encodingJobKey>
+#(evento IN_MOVED_TO). Se lo script viene chiamato per il probe vuol dire che incrond sta monitorando la directory:
+#cancelliamo il file (è la conferma che l'encoder attende) e terminiamo senza rsync.
+#Il file temporaneo viene ignorato (può arrivare qui con IN_CLOSE_WRITE se le regole sono generate da genIncrontabForMMSLive.sh).
+if [[ "$fileName" == .incrontab_probe_* ]]
+then
+	rm -f "$channelDirectory/$fileName"
+	if [ $debug -eq 1 ]
+	then
+		echo "@$(date +'%Y-%m-%d %H:%M:%S')-$pid@ @INFO@ @$eventName@ @$channelDirectory@ @$fileName@ incrontab probe received" >> $debugFileName
+	fi
+	exit 0
+elif [[ "$fileName" == .incrontab_tmp_* ]]
+then
+	exit 0
+fi
+
 elapsedCopyInMilliSecs=0
 
 #aggiungo il controllo che parallel sia istallato perchè altrimenti rsync non funziona e non viene scritto alcun errore nel log
