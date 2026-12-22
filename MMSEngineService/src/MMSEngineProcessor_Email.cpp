@@ -191,7 +191,7 @@ void MMSEngineProcessor::emailNotificationThread(
 							"Exception processing referencies"
 							", _processorIdentifier: {}"
 							", ingestionJobKey: {}"
-							", e.what: ",
+							", e.what: {}",
 							_processorIdentifier, ingestionJobKey, e.what()
 						);
 						LOG_ERROR(errorMessage);

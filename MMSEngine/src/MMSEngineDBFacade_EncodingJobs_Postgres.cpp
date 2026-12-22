@@ -2463,11 +2463,7 @@ nontransaction trans{*(conn->_sqlConnection)};
 			string path_manifestDirectoryPath = std::format("{{outputsRoot,{},manifestDirectoryPath}}", outputIndex);
 			string path_manifestFileName = std::format("{{outputsRoot,{},manifestFileName}}", outputIndex);
 			string path_otherOutputOptions = std::format("{{outputsRoot,{},otherOutputOptions}}", outputIndex);
-			string sqlStatement = std::format(
-				"update MMS_EncodingJob set "
-				"parameters = ",
-				trans.transaction->quote(path_deliveryCode), trans.transaction->quote(to_string(deliveryCode))
-			);
+			string sqlStatement = "update MMS_EncodingJob set parameters = ";
 			sqlStatement += "jsonb_set(";
 			sqlStatement += "jsonb_set(";
 			sqlStatement += "jsonb_set(";

@@ -352,7 +352,7 @@ void API::uploadedBinary(
 					string errorMessage = std::format(
 						"Content-Range. This is the first chunk of the "
 						"file and Content-Range start has to be 0"
-						", ingestionJobKey: {}",
+						", ingestionJobKey: {}"
 						", contentRangeStart: {}", ingestionJobKey, contentRangeStart
 					);
 					LOG_ERROR(errorMessage);
@@ -3162,8 +3162,8 @@ void API::changeLiveProxyOverlayText(
 				{
 					string errorMessage = std::format(
 						"encodingJobKey and/or encoderKey not found"
-						", broadcasterEncodingJobKey: {}",
-						", broadcasterEncoderKey: {}", ", broadcasterIngestionJobKey: {}", broadcasterEncodingJobKey, broadcasterEncoderKey,
+						", broadcasterEncodingJobKey: {}"
+						", broadcasterEncoderKey: {}" ", broadcasterIngestionJobKey: {}", broadcasterEncodingJobKey, broadcasterEncoderKey,
 						broadcasterIngestionJobKey
 					);
 					LOG_ERROR(errorMessage);

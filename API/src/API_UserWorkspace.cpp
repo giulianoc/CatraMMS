@@ -681,7 +681,8 @@ void API::shareWorkspace_(
 		{
 			if (!JSONUtils::isPresent(metadataRoot, field))
 			{
-				string errorMessage = std::format("Json field is not present or it is null", ", Json field: {}", field);
+				string errorMessage = std::format("Json field is not present or it is null"
+					", Json field: {}", field);
 				LOG_ERROR(errorMessage);
 
 				throw runtime_error(errorMessage);
@@ -1154,7 +1155,8 @@ void API::login(const string_view& sThreadId, FCGX_Request &request,
 				{
 					if (!JSONUtils::isPresent(metadataRoot, field))
 					{
-						string errorMessage = std::format("Json field is not present or it is null", ", Json field: {}", field);
+						string errorMessage = std::format("Json field is not present or it is null"
+					", Json field: {}", field);
 						LOG_ERROR(errorMessage);
 
 						throw runtime_error(errorMessage);

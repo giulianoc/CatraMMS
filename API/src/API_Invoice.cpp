@@ -103,7 +103,7 @@ void API::addInvoice(
 		catch (exception &e)
 		{
 			string errorMessage = std::format(
-				"requestBody json is not well format",
+				"requestBody json is not well format"
 				", requestData.requestBody: {}"
 				", e.what(): {}",
 				requestData.requestBody, e.what()

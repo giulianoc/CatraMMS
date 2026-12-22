@@ -1069,7 +1069,7 @@ void FFMPEGEncoderTask::createOrUpdateTVDvbLastConfigurationFile(
 			string errorMessage = std::format(
 				"createOrUpdateTVDvbLastConfigurationFile. Creation dvblast configuration file failed"
 				", ingestionJobKey: {}"
-				", encodingJobKey: "
+				", encodingJobKey: {}"
 				", dvblastConfigurationPathName: {}.changed",
 				ingestionJobKey, encodingJobKey, dvblastConfigurationPathName
 			);
