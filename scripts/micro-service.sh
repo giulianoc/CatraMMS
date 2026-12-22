@@ -25,7 +25,10 @@ then
 	if [ -f /etc/$serviceName.env ]; then
 		source /etc/$serviceName.env
 	fi
-	/opt/mms/$serviceName-0.1/bin/$serviceName &
+	# nohup e redirect di stdin/stdout/stderr: il servizio si stacca dal terminale,
+	# così una sessione ssh che lancia lo start può terminare (altrimenti resta appesa)
+	nohup /opt/mms/$serviceName-0.1/bin/$serviceName \
+		> /var/mms/logs/$serviceName.stdout.log 2>&1 < /dev/null &
 	pid=$!
 	echo "$pid" > $PIDFILE
 elif [ "$command" == "status" ]

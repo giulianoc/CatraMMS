@@ -192,8 +192,16 @@ previousVersionsToKeep=$4
 versioned=$5
 
 # lo stdin di questa shell è lo script stesso (bash -s): i comandi non devono leggerlo, quindi < /dev/null
+# su alcuni server (es. quelli di tipo integration) gli script mms*ALL.sh non esistono: in quel caso lo stop/start viene saltato
 stopAll()
 {
+	if [ ! -x ~/mmsStopALL.sh ]
+	then
+		echo "$HOME/mmsStopALL.sh not found, skipped"
+
+		return 0
+	fi
+
 	~/mmsStopALL.sh < /dev/null
 }
 
@@ -204,6 +212,13 @@ startAll()
 {
 	local startLog=~/mmsStartALL.log
 	local startStatus=0
+
+	if [ ! -x ~/mmsStartALL.sh ]
+	then
+		echo "$HOME/mmsStartALL.sh not found, skipped"
+
+		return 0
+	fi
 
 	~/mmsStartALL.sh < /dev/null > "$startLog" 2>&1 || startStatus=$?
 	cat "$startLog"

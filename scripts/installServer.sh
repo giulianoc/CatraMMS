@@ -11,7 +11,6 @@ ssh-port()
 	echo ""
 
 	echo "Port 9255" >> /etc/ssh/sshd_config
-	echo "usage $0 <moduleType (load-balancer or engine or api or delivery or externalDelivery or api-and-delivery or encoder or externalEncoder or storage or integration or integration-aws)>"
 	if [ "$moduleType" == "delivery" -o "$moduleType" == "api-and-delivery" -o "$moduleType" == "externalDelivery" ]; then
 		#MaxSessions limita quante sessioni (canali multiplexati) possono essere aperte contemporaneamente sulla stessa connessione master,
 		#non il numero totale di connessioni TCP — quindi il valore giusto dipende da quanti canali live possono trovarsi a sincronizzare (rsync)
@@ -992,10 +991,6 @@ create-directory-integration()
 	mkdir -p ${MMSVAR}/pids
 	chown -R mms:mms ${MMSVAR}
 
-	#DA VERIFICARE
-	#mkdir -p /mnt/local-data/logs/tomcat-gui
-	#mkdir -p /mnt/local-data/logs/tomcatWorkDir/work
-	#mkdir -p /mnt/local-data/logs/tomcatWorkDir/temp
 	mkdir -p /mnt/local-data/logs/nginx
 	mkdir -p /mnt/local-data/cache/nginx
 	if [ ! -e ${MMSVAR}/cache ]; then
@@ -1070,8 +1065,13 @@ install-mms-packages()
 {
 	moduleType=$1
 
-	#architecture=ubuntu-24.04
-	architecture=ubuntu-26.04
+	ubuntuVersion=$(. /etc/os-release && echo "$VERSION_ID")
+	if [ "$ubuntuVersion" == "24.04" ]; then
+		architecture=ubuntu-24.04
+	else
+		architecture=ubuntu-26.04
+	fi
+	echo "Ubuntu version: $ubuntuVersion, architecture: $architecture"
 
 	read -n 1 -s -r -p "install-mms-packages..."
 	echo ""
@@ -1716,7 +1716,8 @@ install-mms-nginx-package()
 		#  dovresti vedere qualcosa tipo: Sun 2025-10-26 08:00:00 UTC  ...  certbot.timer  certbot.service
 		#Puoi anche controllare lo stato con:
 		# 		sudo systemctl status certbot.timer
-		certbot certonly --webroot -w /var/www/html -d $servername
+		# --key-type rsa è stato aggiunto perchè altrimenti i box con vecchio android/exeplayer non funzionavano
+		certbot certonly --key-type rsa --webroot -w /var/www/html -d $servername
 		#Il comando sotto server a dire a certbot di ricaricare la conf di nginx una volta che il certificato viene rinnovato
 		#in modo che nginx usi il nuovo certificato
 		echo "deploy-hook = /home/mms/nginx.sh reload sudo" >> /etc/letsencrypt/cli.ini
@@ -2220,7 +2221,15 @@ if [ "$moduleType" != "integration-aws" ]; then
 	ssh-port $moduleType
 fi
 mms-account-creation $moduleType
-time-zone
+
+ubuntuVersion=$(. /etc/os-release && echo "$VERSION_ID")
+if [ "$ubuntuVersion" == "24.04" ]; then
+	time-zone-24-04
+else
+	time-zone
+fi
+echo "Ubuntu version: $ubuntuVersion, architecture: $architecture"
+
 install-packages $moduleType
 
 adds-to-bashrc $moduleType
@@ -2302,13 +2311,15 @@ echo ""
 
 read -n 1 -s -r -p "crontab -e di root ed aggiungere"
 echo ""
-read -n 1 -s -r -p "0 * * * * > /var/log/auth.log"
-echo ""
-echo ""
 if [ "$moduleType" == "delivery" -o "$moduleType" == "api-and-delivery" -o "$moduleType" == "externalDelivery" ]; then
 	read -n 1 -s -r -p "crontab -e di root ed aggiungere"
 	echo ""
+	read -n 1 -s -r -p "0 * * * * > /var/log/auth.log"
 	read -n 1 -s -r -p "*/5 * * * * /bin/bash -c 'source /opt/mms/MMS/scripts/servicesStatusLibrary.sh; systemServiceRestartIfDown systemd-resolved; systemServiceRestartIfDown nfs-kernel-server'"
+	echo ""
+	echo ""
+else
+	read -n 1 -s -r -p "0 * * * * > /var/log/auth.log"
 	echo ""
 	echo ""
 fi
@@ -2328,7 +2339,7 @@ echo ""
 echo ""
 
 
-read -n 1 -s -r -p "Aggiornare <dev server>/.../scripts/servers.sh"
+read -n 1 -s -r -p "Aggiornare catramms-private/servers.sh, git commit -am "update"; git push, ssh hetzner-mms-test-api-1, cd ~/mms/mmsCloudLoop/catramms-private/, git pull"
 echo ""
 echo ""
 

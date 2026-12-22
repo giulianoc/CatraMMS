@@ -1070,7 +1070,8 @@ string MMSEngineDBFacade::getBestDeliveryServerBasedOnGeoProximityWithoutMetrics
 				fmt::arg("workspaceKey", workspaceKey),
 				fmt::arg("externalCondition", external ? std::format("AND external = {}", *external) : ""),
 				fmt::arg("playerLatitude", playerLatitude), fmt::arg("playerLongitude", playerLongitude),
-				fmt::arg("deliveryServersUnavailableIfNotReceivedStatsUpdatesInSeconds", _deliveryServersUnavailableIfNotReceivedStatsUpdatesInSeconds)
+				fmt::arg("deliveryServersUnavailableIfNotReceivedStatsUpdatesInSeconds",
+					_deliveryServersUnavailableIfNotReceivedStatsUpdatesInSeconds)
 			);
 			chrono::system_clock::time_point startSql = chrono::system_clock::now();
 			shared_ptr<PostgresHelper::SqlResultSet> sqlResultSet = PostgresHelper::buildResult(trans.transaction->exec(sqlStatement));
