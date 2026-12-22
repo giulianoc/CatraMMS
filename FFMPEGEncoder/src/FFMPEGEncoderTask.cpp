@@ -1052,7 +1052,7 @@ void FFMPEGEncoderTask::createOrUpdateTVDvbLastConfigurationFile(
 			}
 		}
 
-		string newConfiguration = std::format("{}:{} 1 {} {},{}", multicastIP, multicastPort, tvServiceId, tvVideoPid, tvVideoPid, tvAudioItalianPid);
+		string newConfiguration = std::format("{}:{} 1 {} {},{}", multicastIP, multicastPort, tvServiceId, tvVideoPid, tvAudioItalianPid);
 
 		LOG_INFO(
 			"createOrUpdateTVDvbLastConfigurationFile. Creation dvblast configuration file"
